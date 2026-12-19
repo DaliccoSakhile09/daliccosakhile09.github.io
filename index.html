@@ -181,9 +181,9 @@ function toggleCat(k){
 function showCategories(){
   let prof = ME;
   let html='<div class="card"><h1>DALICCO <span>Q&A</span></h1>';
-  html+='<div class="profilebox">'+avatarHTML(prof)+'<h2 style="margin:4px 0">'+(prof.display_name||'@'+prof.username)+'</h2><p class="small" style="margin:2px 0">@'+prof.username+'</p><p style="font-size:14px;margin:8px 0">'+(prof.bio||'No bio yet — tap EDIT PROFILE to add one 👇')+'</p>'+socialsHTML(prof)+'<button class="purple" onclick="showEditProfile()">✏️ EDIT MY PROFILE</button></div>';
+  html+='<div class="profilebox">'+avatarHTML(prof)+'<h2 style="margin:4px 0">'+(prof.display_name||'@'+prof.username)+'</h2><p class="small" style="margin:2px 0">@'+prof.username+'</p><p style="font-size:14px;margin:8px 0">'+(prof.bio||'No bio yet - tap EDIT PROFILE to add one 👇')+'</p>'+socialsHTML(prof)+'<button class="purple" onclick="showEditProfile()">✏️ EDIT MY PROFILE</button></div>';
   html+='<button class="green" onclick="enablePush()">🔔 TURN ON NOTIFICATIONS</button><p class="small">Tap once to get pop-ups even when app is closed</p>';
-  html+='<div class="stepbox"><h3 style="text-align:center;margin:0 0 10px">HOW IT WORKS 👇</h3><p><b>STEP 1 - Pick a category</b><br><span class="small">Tap a bar below</span></p><p><b>STEP 2 - Copy its link</b><br><span class="small">Each category has its own link</span></p><p><b>STEP 3 - Share to Status</b><br><span class="small">Post the link on WhatsApp Status</span></p><p><b>STEP 4 - Reply with a Pic</b><br><span class="small">Tap SHARE PIC in inbox → Post pic → Reply as caption</span></p></div>';
+  html+='<div class="stepbox"><h3 style="text-align:center;margin:0 0 10px">HOW IT WORKS 👇</h3><p><b>STEP 1 - Pick a category</b><br><span class="small">Tap a bar below</span></p><p><b>STEP 2 - Copy its link</b><br><span class="small">Each category has its own link</span></p><p><b>STEP 3 - Share to Status</b><br><span class="small">Post the link on WhatsApp Status</span></p><p><b>STEP 4 - Reply with a Pic</b><br><span class="small">Tap SHARE PIC in inbox, post pic, reply as caption</span></p></div>';
   html+='<h2 style="margin-top:16px">PICK YOUR CATEGORY</h2><p class="small">Tap a bar to open it 👇</p><div class="catGrid">';
   Object.keys(CATS).forEach(k=>{
     let c=CATS[k]; let l=makeLink(ME.username,k);
@@ -314,12 +314,14 @@ async function loadInbox(){
       let catInfo=CATS[m.category]||CATS.anonymous;
       let catName=catInfo.name;
       let safeCat=catName.replace(/'/g,"\\'");
-      return '<div class="msg"><div class="msglabel">'+catName+' • DALICCO Q&A</div><div class="msgtext">'+displayText+'</div><div class="msgdate">'+formatSATime(m.created_at)+'</div><button class="green smallbtn" style="margin-top:14px" onclick="sharePic(\''+safe+'\',\''+safeCat+'\')">📲 SHARE PIC TO WHATSAPP</button><button class="purple smallbtn" onclick="replyCaption(\''+safe+'\')">💬 COPY REPLY CAPTION</button></div>';
+      let catKey=m.category||'anonymous';
+      return '<div class="msg"><div class="msglabel">'+catName+' • DALICCO Q&A</div><div class="msgtext">'+displayText+'</div><div class="msgdate">'+formatSATime(m.created_at)+'</div><button class="green smallbtn" style="margin-top:14px" onclick="sharePic(\''+safe+'\',\''+safeCat+'\',\''+catKey+'\')">📲 SHARE PIC TO WHATSAPP</button><button class="purple smallbtn" onclick="replyCaption(\''+safe+'\')">💬 COPY REPLY CAPTION</button></div>';
     }).join('');
   }catch(e){ document.getElementById('msgs').innerHTML='<p style="text-align:center">Inbox failed to load: '+e.message+'</p>'; }
 }
-async function sharePic(text, category){
+async function sharePic(text, category, catKey){
   category=category||'DALICCO Q&A';
+  catKey=catKey||'anonymous';
   let canvas=document.createElement('canvas'); canvas.width=1080; canvas.height=1920;
   let ctx=canvas.getContext('2d');
   let grad=ctx.createLinearGradient(0,0,1080,1920);
@@ -330,7 +332,7 @@ async function sharePic(text, category){
   ctx.font='900 72px system-ui';
   let cat=category.toUpperCase();
   if(ctx.measureText(cat).width>920){ let parts=cat.split(' '); let mid=Math.ceil(parts.length/2); ctx.fillText(parts.slice(0,mid).join(' '),540,260); ctx.fillText(parts.slice(mid).join(' '),540,340); } else { ctx.fillText(cat,540,280); }
-  function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+  function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
   ctx.fillStyle='#fff'; roundRect(90, 480, 900, 900, 48); ctx.fill();
   ctx.fillStyle='#111'; ctx.textAlign='center'; ctx.font='800 62px system-ui';
   let words=text.split(' '); let lines=[]; let line='';
@@ -340,7 +342,7 @@ async function sharePic(text, category){
   lines.forEach((l,i)=>{ ctx.fillText(l,540,startY + i*85); });
   canvas.toBlob(async (blob)=>{
     let file=new File([blob],'dalicco-qa.png',{type:'image/png'});
-    let caption=makeLink(ME.username,cat);
+    let caption=makeLink(ME.username,catKey);
     try{ navigator.clipboard.writeText(caption); }catch(e){}
     if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], text:caption, title:'Dalicco Q&A'}); return; }catch(e){ if(e.name==='AbortError') return; } }
     let a=document.createElement('a'); a.download='dalicco-qa.png'; a.href=URL.createObjectURL(blob); document.body.appendChild(a); a.click(); a.remove();
@@ -361,7 +363,7 @@ async function sendMsg(){
     let r=await fetch(SUPABASE_URL+"/rest/v1/messages",{method:"POST",headers:H,body:JSON.stringify({to_username:target,text:t,category:cat})});
     if(!r.ok){ r=await fetch(SUPABASE_URL+"/rest/v1/messages",{method:"POST",headers:H,body:JSON.stringify({to_username:target,message:t,category:cat})}); }
     if(!r.ok){ r=await fetch(SUPABASE_URL+"/rest/v1/messages",{method:"POST",headers:H,body:JSON.stringify({to_username:target,text:t})}); }
-    if(r.ok){ document.getElementById('main').innerHTML='<div class="card"><h2 style="text-align:center">✅ Sent! 💙</h2><p style="text-align:center">Your '+C.name+' was sent to @'+target+'</p><button onclick="window.location.href=location.origin+location.pathname">🔗 GET YOUR OWN LINK — SIGN UP FREE</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>'; }
+    if(r.ok){ document.getElementById('main').innerHTML='<div class="card"><h2 style="text-align:center">✅ Sent! 💙</h2><p style="text-align:center">Your '+C.name+' was sent to @'+target+'</p><button onclick="window.location.href=location.origin+location.pathname">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>'; }
     else alert('Failed to send, try again: '+await r.text());
   }catch(e){ alert('Failed to send: '+e.message); }
 }
@@ -370,9 +372,9 @@ async function renderSendPage(){
   let p = await getProfile(target); TARGET_PROFILE=p;
   let profileHTML = '';
   if(p){ profileHTML = '<div class="profilebox">'+avatarHTML(p)+'<h2 style="margin:4px 0">'+(p.display_name||'@'+p.username)+'</h2><p class="small" style="margin:2px 0">@'+p.username+'</p><p style="font-size:14px;margin:8px 0">'+(p.bio||'')+'</p>'+socialsHTML(p)+'</div>'; }
-  document.getElementById('main').innerHTML='<div class="card">'+profileHTML+'<div style="text-align:center;font-size:44px">'+C.emoji+'</div><h2 style="text-align:center">'+C.name+'</h2><p style="text-align:center">'+C.prompt+'<br>to @'+target+'</p><div class="hyper">⚡🔵⚡</div><textarea id="m" rows="4" placeholder="'+C.placeholder+'"></textarea><button style="background:'+C.color+'" onclick="sendMsg()">⚡ SEND ⚡</button><button class="purple" onclick="window.location.href=location.origin+location.pathname" style="margin-top:12px">🔗 GET YOUR OWN LINK — SIGN UP FREE</button><p class="small">Tap above to go to Main Menu → SIGN UP → Get your own link like this one</p><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><p>Follow before you go 👀</p><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div><p class="small">Dalicco Q&A • 100% Anonymous</p></div>';
+  document.getElementById('main').innerHTML='<div class="card">'+profileHTML+'<div style="text-align:center;font-size:44px">'+C.emoji+'</div><h2 style="text-align:center">'+C.name+'</h2><p style="text-align:center">'+C.prompt+'<br>to @'+target+'</p><div class="hyper">⚡🔵⚡</div><textarea id="m" rows="4" placeholder="'+C.placeholder+'"></textarea><button style="background:'+C.color+'" onclick="sendMsg()">⚡ SEND ⚡</button><button class="purple" onclick="window.location.href=location.origin+location.pathname" style="margin-top:12px">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><p class="small">Tap above to go to Main Menu, SIGN UP, get your own link like this one</p><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><p>Follow before you go 👀</p><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div><p class="small">Dalicco Q&A • 100% Anonymous</p></div>';
 }
 if(target){ renderSendPage(); } else { showMain(); }
 </script>
 </body>
-</html>
+</html> 
