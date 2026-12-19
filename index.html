@@ -320,32 +320,78 @@ async function loadInbox(){
   }catch(e){ document.getElementById('msgs').innerHTML='<p style="text-align:center">Inbox failed to load: '+e.message+'</p>'; }
 }
 async function sharePic(text, category, catKey){
-  category=category||'DALICCO Q&A';
+  category=category||'ANONYMOUS MESSAGE';
   catKey=catKey||'anonymous';
-  let canvas=document.createElement('canvas'); canvas.width=1080; canvas.height=1920;
+  let c=CATS[catKey]||CATS.anonymous;
+  let name=ME.display_name||'@'+ME.username;
+  let canvas=document.createElement('canvas');
+  canvas.width=1080; canvas.height=1920;
   let ctx=canvas.getContext('2d');
   let grad=ctx.createLinearGradient(0,0,1080,1920);
   grad.addColorStop(0,'#ec4899'); grad.addColorStop(0.5,'#a855f7'); grad.addColorStop(1,'#7c3aed');
   ctx.fillStyle=grad; ctx.fillRect(0,0,1080,1920);
-  ctx.fillStyle='#fff'; ctx.textAlign='center';
-  ctx.font='800 38px system-ui'; ctx.fillText('DALICCO Q&A • ANONYMOUS',540,140);
-  ctx.font='900 72px system-ui';
-  let cat=category.toUpperCase();
-  if(ctx.measureText(cat).width>920){ let parts=cat.split(' '); let mid=Math.ceil(parts.length/2); ctx.fillText(parts.slice(0,mid).join(' '),540,260); ctx.fillText(parts.slice(mid).join(' '),540,340); } else { ctx.fillText(cat,540,280); }
+  ctx.textAlign='center';
+  function wrap(t,font,maxW){
+    ctx.font=font;
+    let words=t.split(' '),lines=[],line='';
+    words.forEach(w=>{
+      if(ctx.measureText(line+' '+w).width>maxW && line){ lines.push(line.trim()); line=w; }
+      else line=line+' '+w;
+    });
+    lines.push(line.trim());
+    return lines;
+  }
   function roundRect(x,y,w,h,r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
-  ctx.fillStyle='#fff'; roundRect(90, 480, 900, 900, 48); ctx.fill();
-  ctx.fillStyle='#111'; ctx.textAlign='center'; ctx.font='800 62px system-ui';
-  let words=text.split(' '); let lines=[]; let line='';
-  words.forEach(w=>{ if(ctx.measureText(line+' '+w).width>720){ lines.push(line.trim()); line=w; } else line=line+' '+w; });
-  lines.push(line.trim()); lines=lines.slice(0,6);
-  let totalH = lines.length * 85; let startY = 480 + (900 - totalH)/2 + 60;
-  lines.forEach((l,i)=>{ ctx.fillText(l,540,startY + i*85); });
-  canvas.toBlob(async (blob)=>{
+  let fontSize=text.length<=30?68:text.length<=80?58:text.length<=160?50:44;
+  let lineHeight=Math.round(fontSize*1.35);
+  let msgLines=wrap(text,'800 '+fontSize+'px system-ui',740);
+  let catLines=wrap(category.toUpperCase(),'900 40px system-ui',760);
+  let boxH=60 + 64 + (catLines.length*50) + 36 + (msgLines.length*lineHeight) + 70;
+  let contentH=50 + 280 + 36 + 66 + 48 + 44 + boxH;
+  let y=(1920-contentH)/2;
+  ctx.fillStyle='#fff'; ctx.font='800 36px system-ui';
+  ctx.fillText('DALICCO Q&A',540,y+36); y+=80;
+  let cx=540, cy=y+130, r=130;
+  ctx.save(); ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.clip();
+  let drew=false;
+  if(ME.avatar_url){
+    try{
+      let img=new Image(); img.crossOrigin='anonymous';
+      await new Promise(res=>{ img.onload=res; img.onerror=res; img.src=ME.avatar_url; });
+      if(img.naturalWidth){ ctx.drawImage(img,cx-r,cy-r,r*2,r*2); drew=true; }
+    }catch(e){}
+  }
+  if(!drew){
+    ctx.fillStyle='#1e293b'; ctx.fillRect(cx-r,cy-r,r*2,r*2);
+    ctx.fillStyle='#fff'; ctx.font='900 130px system-ui';
+    ctx.fillText(name.replace('@','')[0].toUpperCase(),cx,cy+46);
+  }
+  ctx.restore();
+  ctx.strokeStyle='#fff'; ctx.lineWidth=8;
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2); ctx.stroke();
+  y+=300;
+  ctx.fillStyle='#fff'; ctx.font='900 58px system-ui';
+  ctx.fillText(name.length>22?name.slice(0,22):name,540,y); y+=50;
+  ctx.font='700 32px system-ui'; ctx.fillStyle='rgba(255,255,255,0.9)';
+  ctx.fillText('@'+ME.username,540,y); y+=56;
+  ctx.fillStyle='#fff'; roundRect(90,y,900,boxH,48); ctx.fill();
+  let by=y+76;
+  ctx.font='900 52px system-ui'; ctx.fillText(c.emoji,540,by); by+=64;
+  ctx.fillStyle='#7c3aed'; ctx.font='900 40px system-ui';
+  catLines.forEach(l=>{ ctx.fillText(l,540,by); by+=50; });
+  by+=30;
+  ctx.fillStyle='#111'; ctx.font='800 '+fontSize+'px system-ui';
+  msgLines.forEach(l=>{ ctx.fillText(l,540,by); by+=lineHeight; });
+  canvas.toBlob(async blob=>{
     let file=new File([blob],'dalicco-qa.png',{type:'image/png'});
     let caption=makeLink(ME.username,catKey);
     try{ navigator.clipboard.writeText(caption); }catch(e){}
-    if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file], text:caption, title:'Dalicco Q&A'}); return; }catch(e){ if(e.name==='AbortError') return; } }
-    let a=document.createElement('a'); a.download='dalicco-qa.png'; a.href=URL.createObjectURL(blob); document.body.appendChild(a); a.click(); a.remove();
+    if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
+      try{ await navigator.share({files:[file],text:caption,title:'Dalicco Q&A'}); return; }
+      catch(e){ if(e.name==='AbortError') return; }
+    }
+    let a=document.createElement('a'); a.download='dalicco-qa.png'; a.href=URL.createObjectURL(blob);
+    document.body.appendChild(a); a.click(); a.remove();
     alert('Pic saved ✅ + Link copied!');
   },'image/png');
 }
