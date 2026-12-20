@@ -61,6 +61,15 @@ const CATS={
   threewords:{name:'DESCRIBE IN THREE WORDS', emoji:'✨', color:'#ec4899', prompt:'Describe me in three words', placeholder:'Word 1, Word 2, Word 3...'},
   change:{name:'WHAT WOULD YOU CHANGE ON ME', emoji:'🪞', color:'#06b6d4', prompt:'Be honest... what would you change on me?', placeholder:'I would change...'}
 };
+async function saveOneSignalId(id){
+  if(!id || !ME) return false;
+  let r=await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+encodeURIComponent(ME.username),{method:"PATCH",headers:H,body:JSON.stringify({onesignal_id:id})});
+  if(!r.ok){ console.log('Save onesignal_id failed', await r.text()); return false; }
+  let j=await r.json();
+  if(!j.length){ console.log('Save onesignal_id: no row updated'); return false; }
+  ME.onesignal_id=id; localStorage.setItem('dalicco_user',JSON.stringify(ME));
+  return true;
+}
 window.OneSignalDeferred = window.OneSignalDeferred || [];
 OneSignalDeferred.push(async function(OneSignal){
   try{
@@ -68,9 +77,16 @@ OneSignalDeferred.push(async function(OneSignal){
     OS_INSTANCE = OneSignal;
     OS_READY = true;
     console.log('OneSignal ready at ROOT');
+    OneSignal.User.PushSubscription.addEventListener("change", async function(e){
+      if(e.current && e.current.id) await saveOneSignalId(e.current.id);
+    });
+    if(ME && OneSignal.User.PushSubscription.id){
+      await saveOneSignalId(OneSignal.User.PushSubscription.id);
+    }
   }catch(e){ console.log('OneSignal init failed', e); }
 });
 async function enablePush(){
+  if(!ME){ alert('Log in first, then tap TURN ON NOTIFICATIONS'); return; }
   if(!OS_READY || !OS_INSTANCE){
     alert('Push still loading... wait 5 seconds, close and reopen Dalicco, then tap again.');
     return;
@@ -78,16 +94,17 @@ async function enablePush(){
   try{
     let OneSignal = OS_INSTANCE;
     await OneSignal.Notifications.requestPermission();
+    try{ await OneSignal.User.PushSubscription.optIn(); }catch(e){}
     await new Promise(r=>setTimeout(r,1500));
     let id = OneSignal.User.PushSubscription.id;
-    if(!id){ await new Promise(r=>setTimeout(r,2000)); id = OneSignal.User.PushSubscription.id; }
-    if(id && ME){
-      await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+ME.username,{method:"PATCH",headers:H,body:JSON.stringify({onesignal_id:id})});
-      ME.onesignal_id=id; localStorage.setItem('dalicco_user',JSON.stringify(ME));
-      alert('Notifications ON ✅\nYou will now get pop-ups even when app is closed!');
-    } else if(!id){
+    if(!id){ await new Promise(r=>setTimeout(r,2500)); id = OneSignal.User.PushSubscription.id; }
+    if(id){
+      let saved = await saveOneSignalId(id);
+      if(saved) alert('Notifications ON ✅\nYou will now get pop-ups even when app is closed!');
+      else alert('Got notification ID but could not save it to Supabase.\nScreenshot this and send to me.\nID: '+id);
+    } else {
       alert('Permission was blocked.\n\nGo to Chrome > ⋮ > Settings > Site settings > Notifications > Allow for this site, then tap again.');
-    } else if(!ME){ alert('Log in first, then tap TURN ON NOTIFICATIONS'); }
+    }
   }catch(e){ alert('Push failed: '+e.message); }
 }
 function makeLink(u,c){ return location.origin+location.pathname+'?u='+u+(c?'&c='+c:''); }
@@ -164,6 +181,9 @@ async function doLogin(){
     let j=await r.json();
     if(!j.length){ let el=document.getElementById('loginError'); if(el) el.innerText='Wrong username or password'; return alert('Wrong username or password'); }
     ME=j[0]; localStorage.setItem('dalicco_user',JSON.stringify(ME)); showCategories();
+    if(OS_READY && OS_INSTANCE && OS_INSTANCE.User.PushSubscription.id){
+      saveOneSignalId(OS_INSTANCE.User.PushSubscription.id);
+    }
   }catch(e){ alert('Login failed - check internet / Supabase URL. Error: '+e.message); }
 }
 function logout(){ localStorage.removeItem('dalicco_user'); ME=null; showMain(); }
@@ -409,7 +429,10 @@ async function sendMsg(){
     let r=await fetch(SUPABASE_URL+"/rest/v1/messages",{method:"POST",headers:H,body:JSON.stringify({to_username:target,text:t,category:cat})});
     if(!r.ok){ r=await fetch(SUPABASE_URL+"/rest/v1/messages",{method:"POST",headers:H,body:JSON.stringify({to_username:target,message:t,category:cat})}); }
     if(!r.ok){ r=await fetch(SUPABASE_URL+"/rest/v1/messages",{method:"POST",headers:H,body:JSON.stringify({to_username:target,text:t})}); }
-    if(r.ok){ document.getElementById('main').innerHTML='<div class="card"><h2 style="text-align:center">✅ Sent! 💙</h2><p style="text-align:center">Your '+C.name+' was sent to @'+target+'</p><button onclick="window.location.href=location.origin+location.pathname">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>'; }
+    if(r.ok){
+      fetch(SUPABASE_URL+"/functions/v1/notify",{method:"POST",headers:H,body:JSON.stringify({record:{to_username:target,text:t,category:cat}})}).catch(function(){});
+      document.getElementById('main').innerHTML='<div class="card"><h2 style="text-align:center">✅ Sent! 💙</h2><p style="text-align:center">Your '+C.name+' was sent to @'+target+'</p><button onclick="window.location.href=location.origin+location.pathname">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>';
+    }
     else alert('Failed to send, try again: '+await r.text());
   }catch(e){ alert('Failed to send: '+e.message); }
 }
