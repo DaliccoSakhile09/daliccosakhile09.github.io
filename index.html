@@ -55,6 +55,7 @@ let TARGET_PROFILE=null;
 let OPEN_CAT=null;
 let OS_READY=false;
 let OS_INSTANCE=null;
+let OS_ERROR='';
 const CATS={
   anonymous:{name:'ANONYMOUS MESSAGE', emoji:'💙', color:'#2563eb', prompt:'Send me an anonymous message...', placeholder:'Type your anonymous message...'},
   rather:{name:'WOULD YOU RATHER', emoji:'🤔', color:'#a855f7', prompt:'Would you rather... ask me!', placeholder:'Would you rather... ?'},
@@ -73,22 +74,35 @@ async function saveOneSignalId(id){
 window.OneSignalDeferred = window.OneSignalDeferred || [];
 OneSignalDeferred.push(async function(OneSignal){
   try{
-    await OneSignal.init({ appId: ONESIGNAL_APP_ID });
+    await OneSignal.init({
+      appId: ONESIGNAL_APP_ID,
+      serviceWorkerPath: "OneSignalSDKWorker.js",
+      serviceWorkerParam: { scope: "./" },
+      notifyButton: { enable: false }
+    });
     OS_INSTANCE = OneSignal;
     OS_READY = true;
-    console.log('OneSignal ready at ROOT');
+    console.log('OneSignal ready');
     OneSignal.User.PushSubscription.addEventListener("change", async function(e){
       if(e.current && e.current.id) await saveOneSignalId(e.current.id);
     });
     if(ME && OneSignal.User.PushSubscription.id){
       await saveOneSignalId(OneSignal.User.PushSubscription.id);
     }
-  }catch(e){ console.log('OneSignal init failed', e); }
+  }catch(e){
+    OS_ERROR = e.message || String(e);
+    console.log('OneSignal init failed', e);
+  }
 });
 async function enablePush(){
   if(!ME){ alert('Log in first, then tap TURN ON NOTIFICATIONS'); return; }
+  // Wait up to 10 seconds for OneSignal instead of failing instantly
+  for(let i=0;i<20 && !OS_READY && !OS_ERROR;i++){
+    await new Promise(r=>setTimeout(r,500));
+  }
+  if(OS_ERROR){ alert('OneSignal init failed:\n'+OS_ERROR+'\n\nScreenshot this.'); return; }
   if(!OS_READY || !OS_INSTANCE){
-    alert('Push still loading... wait 5 seconds, close and reopen Dalicco, then tap again.');
+    alert('Push still loading after 10 seconds.\nCheck OneSignalSDKWorker.js is next to index.html, then close and reopen.');
     return;
   }
   try{
@@ -124,7 +138,7 @@ function formatSATime(iso){
   catch(e){ return new Date(iso).toLocaleString(); }
 }
 async function getProfile(u){
-  try{ let r=await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+u+"&select=*",{headers:H}); let j=await r.json(); return j[0]||null; }catch(e){ return null; }
+  try{ let r=await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+encodeURIComponent(u)+"&select=*",{headers:H}); let j=await r.json(); return j[0]||null; }catch(e){ return null; }
 }
 function showMain(){
   if(ME){ showCategories(); return; }
@@ -176,7 +190,7 @@ async function doLogin(){
   let p=document.getElementById('li_p').value;
   if(!u||!p) return alert('Fill username + password');
   try{
-    let r=await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+u+"&password=eq."+encodeURIComponent(p),{headers:H});
+    let r=await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+encodeURIComponent(u)+"&password=eq."+encodeURIComponent(p),{headers:H});
     if(!r.ok){ let txt=await r.text(); return alert('Login failed: '+txt); }
     let j=await r.json();
     if(!j.length){ let el=document.getElementById('loginError'); if(el) el.innerText='Wrong username or password'; return alert('Wrong username or password'); }
@@ -234,7 +248,7 @@ function showEditProfile(){
 async function saveProfile(){
   let body={ display_name: document.getElementById('ep_name').value.trim(), bio: document.getElementById('ep_bio').value.trim(), avatar_url: document.getElementById('ep_avatar').value.trim(), instagram: document.getElementById('ep_ig').value.trim().replace('@',''), tiktok: document.getElementById('ep_tt').value.trim().replace('@','') };
   try{
-    let r=await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+ME.username,{method:"PATCH",headers:H,body:JSON.stringify(body)});
+    let r=await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+encodeURIComponent(ME.username),{method:"PATCH",headers:H,body:JSON.stringify(body)});
     if(!r.ok) return alert('Could not save. Did you run the SQL for new columns? Error: '+await r.text());
     ME={...ME,...body}; localStorage.setItem('dalicco_user',JSON.stringify(ME)); alert('Profile saved ✅'); showCategories();
   }catch(e){ alert('Save failed: '+e.message); }
@@ -325,7 +339,7 @@ function showInbox(){
 async function loadInbox(){
   if(!ME) return;
   try{
-    let r=await fetch(SUPABASE_URL+"/rest/v1/messages?to_username=eq."+ME.username+"&order=created_at.desc",{headers:H});
+    let r=await fetch(SUPABASE_URL+"/rest/v1/messages?to_username=eq."+encodeURIComponent(ME.username)+"&order=created_at.desc",{headers:H});
     let j=await r.json();
     if(!j.length){ document.getElementById('msgs').innerHTML='<p style="text-align:center;margin-top:16px;font-size:18px">No messages yet 😴<br>Share a category link to get some!</p>'; return; }
     document.getElementById('msgs').innerHTML='<h3 style="margin-top:20px;text-align:center">💬 Your messages ('+j.length+')</h3>'+j.map((m)=>{
@@ -430,7 +444,7 @@ async function sendMsg(){
     if(!r.ok){ r=await fetch(SUPABASE_URL+"/rest/v1/messages",{method:"POST",headers:H,body:JSON.stringify({to_username:target,message:t,category:cat})}); }
     if(!r.ok){ r=await fetch(SUPABASE_URL+"/rest/v1/messages",{method:"POST",headers:H,body:JSON.stringify({to_username:target,text:t})}); }
     if(r.ok){
-      fetch(SUPABASE_URL+"/functions/v1/notify",{method:"POST",headers:H,body:JSON.stringify({record:{to_username:target,text:t,category:cat}})}).catch(function(){});
+      fetch(SUPABASE_URL+"/functions/v1/notify",{method:"POST",headers:H,body:JSON.stringify({to_username:target,category:cat})}).catch(function(){});
       document.getElementById('main').innerHTML='<div class="card"><h2 style="text-align:center">✅ Sent! 💙</h2><p style="text-align:center">Your '+C.name+' was sent to @'+target+'</p><button onclick="window.location.href=location.origin+location.pathname">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>';
     }
     else alert('Failed to send, try again: '+await r.text());
@@ -450,4 +464,4 @@ if(target){
 }
 </script>
 </body>
-</html> 
+</html>
