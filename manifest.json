@@ -8,6 +8,11 @@
   "theme_color": "#2563eb",
   "description": "Send anonymous messages - Dalicco Q&A",
   "icons": [
-    { "src": "icon.jpg", "sizes": "any", "purpose": "any" }
+    { "src": "icon.jpg", "sizes": "640x640", "purpose": "any" },
+    { "src": "icon.jpg", "sizes": "1024x1024", "purpose": "any" },
+    { "src": "icon.jpg", "sizes": "1600x1600", "purpose": "any" },
+    { "src": "icon.jpg", "sizes": "1080x1080", "purpose": "any" },
+    { "src": "icon.jpg", "sizes": "2048x2048", "purpose": "any" },
+    { "src": "icon.jpg", "sizes": "512x512", "purpose": "any" }
   ]
 }
