@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dalicco Q&A</title>
-<link rel="manifest" href="./manifest.json">
 <meta name="theme-color" content="#2563eb">
 <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
 <style>
@@ -66,16 +65,16 @@ window.addEventListener('appinstalled', ()=>{
 });
 async function installApp(){
   if(window.matchMedia('(display-mode: standalone)').matches){
-    alert('Dalicco Q&A is already installed ✅');
+    alert('Dalicco Q&A shortcut already added ✅');
     return;
   }
-  if(!deferredPrompt){
-    alert('To install Dalicco Q&A 📲\n\nOpen this site in Chrome\nTap ⋮ menu top right\nTap "Install app" / "Add to Home screen"');
+  if(deferredPrompt){
+    deferredPrompt.prompt();
+    await deferredPrompt.userChoice;
+    deferredPrompt=null;
     return;
   }
-  deferredPrompt.prompt();
-  await deferredPrompt.userChoice;
-  deferredPrompt=null;
+  alert('Add Dalicco Q&A shortcut 📲\n\nTap ⋮ menu top right in Chrome\nTap "Add to Home screen"\nTap "Create shortcut"\nTap Add\n\nDone ✅ Icon will be on your home screen');
 }
 const CATS={
   anonymous:{name:'ANONYMOUS MESSAGE', emoji:'💙', color:'#2563eb', prompt:'Send me an anonymous message...', placeholder:'Type your anonymous message...'},
@@ -180,7 +179,7 @@ function showMain(){
     <p style="text-align:center">Send & receive anonymous messages.<br>Make your link, share to Status, reply as a pic.</p>
     <button onclick="showSignup()">SIGN UP - GET YOUR LINK</button>
     <button class="purple" onclick="showLogin()">LOG IN</button>
-    <button class="green installBtn" onclick="installApp()">📲 INSTALL APP</button>
+    <button class="green installBtn" onclick="installApp()">📲 ADD SHORTCUT</button>
     <div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><p>Follow before you go 👀</p><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div>
     <p class="small">Dalicco Q&A • 100% Anonymous • Made in SA 🇿🇦</p>
   </div>`;
@@ -281,7 +280,7 @@ function showCategories(){
   let html='<div class="card"><h1>DALICCO <span>Q&A</span></h1>';
   html+='<div class="profilebox">'+avatarHTML(prof)+'<h2 style="margin:4px 0">'+(prof.display_name||'@'+prof.username)+'</h2><p class="small" style="margin:2px 0">@'+prof.username+'</p><p style="font-size:14px;margin:8px 0">'+(prof.bio||'No bio yet - tap EDIT PROFILE to add one 👇')+'</p>'+socialsHTML(prof)+'<button class="purple" onclick="showEditProfile()">✏️ EDIT MY PROFILE</button></div>';
   html+='<div id="notifBar" style="max-height:140px"><button class="green" onclick="enablePush()">🔔 TURN ON NOTIFICATIONS</button><p class="small">Tap once to get pop-ups even when app is closed</p></div>';
-  html+='<button class="green installBtn" onclick="installApp()">📲 INSTALL APP</button>';
+  html+='<button class="green installBtn" onclick="installApp()">📲 ADD SHORTCUT</button>';
   html+='<div class="stepbox"><h3 style="text-align:center;margin:0 0 10px">HOW IT WORKS 👇</h3><p><b>STEP 1 - Pick a category</b><br><span class="small">Tap a category, it opens its own page</span></p><p><b>STEP 2 - Copy its link</b><br><span class="small">Each category has its own link</span></p><p><b>STEP 3 - Share to Status</b><br><span class="small">Post the link on WhatsApp Status</span></p><p><b>STEP 4 - Reply with a Pic</b><br><span class="small">Tap SHARE PIC in inbox, post pic, reply as caption</span></p></div>';
   html+='<h2 style="margin-top:16px">PICK YOUR CATEGORY</h2><p class="small">Tap a category to open its page 👇</p><div class="catGrid">';
   Object.keys(CATS).forEach(k=>{
@@ -511,7 +510,7 @@ async function sendMsg(){
     if(!r.ok){ r=await fetch(SUPABASE_URL+"/rest/v1/messages",{method:"POST",headers:H,body:JSON.stringify({to_username:target,text:t})}); }
     if(r.ok){
       fetch(SUPABASE_URL+"/functions/v1/notify",{method:"POST",headers:H,body:JSON.stringify({to_username:target,category:cat})}).catch(function(){});
-      document.getElementById('main').innerHTML='<div class="card"><h2 style="text-align:center">✅ Sent! 💙</h2><p style="text-align:center">Your '+C.name+' was sent to @'+target+'</p><button onclick="window.location.href=location.origin+location.pathname">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><button class="green installBtn" onclick="installApp()">📲 INSTALL APP</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>';
+      document.getElementById('main').innerHTML='<div class="card"><h2 style="text-align:center">✅ Sent! 💙</h2><p style="text-align:center">Your '+C.name+' was sent to @'+target+'</p><button onclick="window.location.href=location.origin+location.pathname">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><button class="green installBtn" onclick="installApp()">📲 ADD SHORTCUT</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>';
     }
     else alert('Failed to send, try again: '+await r.text());
   }catch(e){ alert('Failed to send: '+e.message); }
@@ -521,7 +520,7 @@ async function renderSendPage(){
   let p = await getProfile(target); TARGET_PROFILE=p;
   let profileHTML = '';
   if(p){ profileHTML = '<div class="profilebox">'+avatarHTML(p)+'<h2 style="margin:4px 0">'+(p.display_name||'@'+p.username)+'</h2><p class="small" style="margin:2px 0">@'+p.username+'</p><p style="font-size:14px;margin:8px 0">'+(p.bio||'')+'</p>'+socialsHTML(p)+'</div>'; }
-  document.getElementById('main').innerHTML='<div class="card">'+profileHTML+'<div style="text-align:center;font-size:44px">'+C.emoji+'</div><h2 style="text-align:center">'+C.name+'</h2><p style="text-align:center">'+C.prompt+'<br>to @'+target+'</p><div class="hyper">⚡🔵⚡</div><textarea id="m" rows="4" placeholder="'+C.placeholder+'"></textarea><button style="background:'+C.color+'" onclick="sendMsg()">⚡ SEND ⚡</button><button class="purple" onclick="window.location.href=location.origin+location.pathname" style="margin-top:12px">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><button class="green installBtn" onclick="installApp()">📲 INSTALL APP</button><p class="small">Tap above to go to Main Menu, SIGN UP, get your own link like this one</p><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><p>Follow before you go 👀</p><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div><p class="small">Dalicco Q&A • 100% Anonymous</p></div>';
+  document.getElementById('main').innerHTML='<div class="card">'+profileHTML+'<div style="text-align:center;font-size:44px">'+C.emoji+'</div><h2 style="text-align:center">'+C.name+'</h2><p style="text-align:center">'+C.prompt+'<br>to @'+target+'</p><div class="hyper">⚡🔵⚡</div><textarea id="m" rows="4" placeholder="'+C.placeholder+'"></textarea><button style="background:'+C.color+'" onclick="sendMsg()">⚡ SEND ⚡</button><button class="purple" onclick="window.location.href=location.origin+location.pathname" style="margin-top:12px">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><button class="green installBtn" onclick="installApp()">📲 ADD SHORTCUT</button><p class="small">Tap above to go to Main Menu, SIGN UP, get your own link like this one</p><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><p>Follow before you go 👀</p><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div><p class="small">Dalicco Q&A • 100% Anonymous</p></div>';
 }
 if(target){
   renderSendPage();
@@ -530,4 +529,4 @@ if(target){
 }
 </script>
 </body>
-</html>
+</html> 
