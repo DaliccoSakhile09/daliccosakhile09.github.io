@@ -34,15 +34,10 @@ button.smallbtn{padding:11px;font-size:14px}
 .socialbtn{display:inline-block;background:#334155;color:#fff;padding:10px 14px;border-radius:20px;text-decoration:none;font-weight:700;font-size:13px;margin:4px}
 #notifBar{transition:all .4s ease;transform-origin:top;overflow:hidden}
 #notifBar.hide{max-height:0!important;opacity:0;transform:scaleY(.5);margin:0;padding:0;pointer-events:none}
-.catGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0;align-items:start;perspective:900px}
-.catwrap{border-radius:16px;overflow:hidden;border:1px solid #334155;background:#020617;height:fit-content;align-self:start;transition:all .35s ease;transform-origin:top center}
-.catwrap.open{grid-column:span 2;transform:scale(1.01)}
-.catbar{padding:16px 10px;text-align:center;cursor:pointer;font-weight:800;font-size:14px;line-height:1.3;min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:transform .18s ease;-webkit-tap-highlight-color:transparent;user-select:none}
+.catGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0;align-items:start}
+.catwrap{border-radius:16px;overflow:hidden;border:1px solid #334155;background:#020617}
+.catbar{padding:16px 10px;text-align:center;cursor:pointer;font-weight:800;font-size:14px;line-height:1.3;min-height:110px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:transform .18s ease;-webkit-tap-highlight-color:transparent;user-select:none}
 .catbar:active{transform:scale(.94,.88)}
-.catbar .arrow{display:inline-block;transition:transform .35s ease}
-.catwrap.open .catbar .arrow{transform:rotate(180deg)}
-.catDetail{max-height:0;opacity:0;overflow:hidden;padding:0 10px;text-align:center;transform:rotateX(-75deg) scaleY(.55);transform-origin:top center;transition:max-height .45s cubic-bezier(.2,.9,.3,1.15),opacity .3s ease,transform .45s cubic-bezier(.2,.9,.3,1.15),padding .35s ease;pointer-events:none}
-.catDetail.open{max-height:340px;opacity:1;padding:0 10px 12px;transform:rotateX(0deg) scaleY(1);pointer-events:auto}
 </style>
 </head>
 <body>
@@ -57,7 +52,6 @@ let params=new URLSearchParams(location.search);
 let target=params.get('u');
 let cat=params.get('c')||params.get('cat')||'anonymous';
 let TARGET_PROFILE=null;
-let OPEN_CAT=null;
 let OS_READY=false;
 let OS_INSTANCE=null;
 let OS_ERROR='';
@@ -98,7 +92,6 @@ OneSignalDeferred.push(async function(OneSignal){
     });
     OS_INSTANCE = OneSignal;
     OS_READY = true;
-    console.log('OneSignal ready');
     OneSignal.User.PushSubscription.addEventListener("change", async function(e){
       if(e.current && e.current.id) await saveOneSignalId(e.current.id);
       checkNotifBar();
@@ -218,33 +211,46 @@ async function doLogin(){
   }catch(e){ alert('Login failed - check internet / Supabase URL. Error: '+e.message); }
 }
 function logout(){ localStorage.removeItem('dalicco_user'); ME=null; showMain(); }
-function toggleCat(k){
-  OPEN_CAT = (OPEN_CAT === k) ? null : k;
-  document.querySelectorAll('.catDetail').forEach(el=>el.classList.remove('open'));
-  document.querySelectorAll('.catwrap').forEach(el=>el.classList.remove('open'));
-  if(OPEN_CAT){
-    let d=document.getElementById('detail-'+OPEN_CAT); if(d) d.classList.add('open');
-    let w=document.getElementById('wrap-'+OPEN_CAT); if(w) w.classList.add('open');
-  }
+function toggleCat(k){ showCategoryPage(k); }
+function showCategoryPage(k){
+  let c=CATS[k];
+  let l=makeLink(ME.username,k);
+  document.getElementById('main').innerHTML=`
+  <div class="card">
+    <button onclick="showCategories()" style="background:#334155">← BACK TO CATEGORIES</button>
+    <div style="text-align:center;font-size:64px;margin-top:20px">${c.emoji}</div>
+    <h2 style="text-align:center">${c.name}</h2>
+    <p style="text-align:center">${c.prompt}</p>
+    <div class="stepbox">
+      <h3 style="text-align:center;margin:0 0 10px">YOUR LINK FOR THIS CATEGORY</h3>
+      <div class="linkbox" style="font-size:12px">${l}</div>
+      <button style="background:${c.color}" onclick="copyCatLink('${k}')">📋 COPY LINK</button>
+      <button class="green" onclick="shareCatLink('${k}')">📲 SHARE PIC TO STATUS</button>
+    </div>
+    <p class="small">People who open this link will land straight on ${c.name}</p>
+    <button class="purple" onclick="showInbox()">💬 GO TO INBOX</button>
+    <div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div>
+  </div>`;
+  window.scrollTo(0,0);
 }
 function showCategories(){
   let prof = ME;
   let html='<div class="card"><h1>DALICCO <span>Q&A</span></h1>';
   html+='<div class="profilebox">'+avatarHTML(prof)+'<h2 style="margin:4px 0">'+(prof.display_name||'@'+prof.username)+'</h2><p class="small" style="margin:2px 0">@'+prof.username+'</p><p style="font-size:14px;margin:8px 0">'+(prof.bio||'No bio yet - tap EDIT PROFILE to add one 👇')+'</p>'+socialsHTML(prof)+'<button class="purple" onclick="showEditProfile()">✏️ EDIT MY PROFILE</button></div>';
   html+='<div id="notifBar" style="max-height:140px"><button class="green" onclick="enablePush()">🔔 TURN ON NOTIFICATIONS</button><p class="small">Tap once to get pop-ups even when app is closed</p></div>';
-  html+='<div class="stepbox"><h3 style="text-align:center;margin:0 0 10px">HOW IT WORKS 👇</h3><p><b>STEP 1 - Pick a category</b><br><span class="small">Tap a bar below</span></p><p><b>STEP 2 - Copy its link</b><br><span class="small">Each category has its own link</span></p><p><b>STEP 3 - Share to Status</b><br><span class="small">Post the link on WhatsApp Status</span></p><p><b>STEP 4 - Reply with a Pic</b><br><span class="small">Tap SHARE PIC in inbox, post pic, reply as caption</span></p></div>';
-  html+='<h2 style="margin-top:16px">PICK YOUR CATEGORY</h2><p class="small">Tap a bar to open it 👇</p><div class="catGrid">';
+  html+='<div class="stepbox"><h3 style="text-align:center;margin:0 0 10px">HOW IT WORKS 👇</h3><p><b>STEP 1 - Pick a category</b><br><span class="small">Tap a category, it opens its own page</span></p><p><b>STEP 2 - Copy its link</b><br><span class="small">Each category has its own link</span></p><p><b>STEP 3 - Share to Status</b><br><span class="small">Post the link on WhatsApp Status</span></p><p><b>STEP 4 - Reply with a Pic</b><br><span class="small">Tap SHARE PIC in inbox, post pic, reply as caption</span></p></div>';
+  html+='<h2 style="margin-top:16px">PICK YOUR CATEGORY</h2><p class="small">Tap a category to open its page 👇</p><div class="catGrid">';
   Object.keys(CATS).forEach(k=>{
-    let c=CATS[k]; let l=makeLink(ME.username,k);
-    html+='<div class="catwrap" id="wrap-'+k+'" style="border-color:'+c.color+'">'
-    +'<div class="catbar" onclick="toggleCat(\''+k+'\')"><span style="font-size:26px">'+c.emoji+'</span><span>'+c.name+'</span><span class="arrow" id="arrow-'+k+'">▼</span></div>'
-    +'<div class="catDetail" id="detail-'+k+'"><p class="small" style="margin:6px 0">'+c.prompt+'</p><div class="linkbox" style="font-size:11px">'+l+'</div><button style="background:'+c.color+'" onclick="copyCatLink(\''+k+'\')">📋 COPY LINK</button><button class="green" onclick="shareCatLink(\''+k+'\')">📲 SHARE</button></div>'
+    let c=CATS[k];
+    html+='<div class="catwrap" style="border-color:'+c.color+'">'
+    +'<div class="catbar" onclick="toggleCat(\''+k+'\')"><span style="font-size:30px">'+c.emoji+'</span><span>'+c.name+'</span><span style="color:#94a3b8;font-size:12px">Tap to open →</span></div>'
     +'</div>';
   });
   html+='</div>';
   html+='<button class="purple" onclick="showInbox()">💬 GO TO INBOX</button><button onclick="logout()" style="background:#334155">LOG OUT</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>';
   document.getElementById('main').innerHTML=html;
   checkNotifBar();
+  window.scrollTo(0,0);
 }
 function showEditProfile(){
   document.getElementById('main').innerHTML=`
@@ -480,4 +486,4 @@ if(target){
 }
 </script>
 </body>
-</html>
+</html> 
