@@ -32,12 +32,17 @@ button.smallbtn{padding:11px;font-size:14px}
 .profilebox{background:#020617;border:1px solid #334155;padding:16px;border-radius:16px;margin:12px 0;text-align:center}
 .avatar{width:90px;height:90px;border-radius:50%;object-fit:cover;border:3px solid #7c3aed;background:#1e293b;display:block;margin:0 auto 10px;font-size:44px;line-height:84px;text-align:center}
 .socialbtn{display:inline-block;background:#334155;color:#fff;padding:10px 14px;border-radius:20px;text-decoration:none;font-weight:700;font-size:13px;margin:4px}
-.catGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0;align-items:start}
-.catwrap{border-radius:16px;overflow:hidden;border:1px solid #334155;background:#020617;height:fit-content;align-self:start}
-.catwrap.open{grid-column:span 2}
-.catbar{padding:16px 10px;text-align:center;cursor:pointer;font-weight:800;font-size:14px;line-height:1.3;min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
-.catDetail{display:none;padding:0 10px 12px;text-align:center}
-.catDetail.open{display:block}
+#notifBar{transition:all .4s ease;transform-origin:top;overflow:hidden}
+#notifBar.hide{max-height:0!important;opacity:0;transform:scaleY(.5);margin:0;padding:0;pointer-events:none}
+.catGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0;align-items:start;perspective:900px}
+.catwrap{border-radius:16px;overflow:hidden;border:1px solid #334155;background:#020617;height:fit-content;align-self:start;transition:all .35s ease;transform-origin:top center}
+.catwrap.open{grid-column:span 2;transform:scale(1.01)}
+.catbar{padding:16px 10px;text-align:center;cursor:pointer;font-weight:800;font-size:14px;line-height:1.3;min-height:76px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;transition:transform .18s ease;-webkit-tap-highlight-color:transparent;user-select:none}
+.catbar:active{transform:scale(.94,.88)}
+.catbar .arrow{display:inline-block;transition:transform .35s ease}
+.catwrap.open .catbar .arrow{transform:rotate(180deg)}
+.catDetail{max-height:0;opacity:0;overflow:hidden;padding:0 10px;text-align:center;transform:rotateX(-75deg) scaleY(.55);transform-origin:top center;transition:max-height .45s cubic-bezier(.2,.9,.3,1.15),opacity .3s ease,transform .45s cubic-bezier(.2,.9,.3,1.15),padding .35s ease;pointer-events:none}
+.catDetail.open{max-height:340px;opacity:1;padding:0 10px 12px;transform:rotateX(0deg) scaleY(1);pointer-events:auto}
 </style>
 </head>
 <body>
@@ -62,6 +67,16 @@ const CATS={
   threewords:{name:'DESCRIBE IN THREE WORDS', emoji:'✨', color:'#ec4899', prompt:'Describe me in three words', placeholder:'Word 1, Word 2, Word 3...'},
   change:{name:'WHAT WOULD YOU CHANGE ON ME', emoji:'🪞', color:'#06b6d4', prompt:'Be honest... what would you change on me?', placeholder:'I would change...'}
 };
+function checkNotifBar(){
+  let bar=document.getElementById('notifBar');
+  if(!bar) return;
+  let on = localStorage.getItem('dalicco_push')==='yes'
+    || (window.Notification && Notification.permission==='granted')
+    || (ME && ME.onesignal_id)
+    || (OS_INSTANCE && OS_INSTANCE.User && OS_INSTANCE.User.PushSubscription && OS_INSTANCE.User.PushSubscription.id && OS_INSTANCE.User.PushSubscription.optedIn);
+  if(on){ localStorage.setItem('dalicco_push','yes'); bar.classList.add('hide'); }
+  else { bar.classList.remove('hide'); }
+}
 async function saveOneSignalId(id){
   if(!id || !ME) return false;
   let r=await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+encodeURIComponent(ME.username),{method:"PATCH",headers:H,body:JSON.stringify({onesignal_id:id})});
@@ -69,6 +84,7 @@ async function saveOneSignalId(id){
   let j=await r.json();
   if(!j.length){ console.log('Save onesignal_id: no row updated'); return false; }
   ME.onesignal_id=id; localStorage.setItem('dalicco_user',JSON.stringify(ME));
+  localStorage.setItem('dalicco_push','yes'); checkNotifBar();
   return true;
 }
 window.OneSignalDeferred = window.OneSignalDeferred || [];
@@ -85,10 +101,12 @@ OneSignalDeferred.push(async function(OneSignal){
     console.log('OneSignal ready');
     OneSignal.User.PushSubscription.addEventListener("change", async function(e){
       if(e.current && e.current.id) await saveOneSignalId(e.current.id);
+      checkNotifBar();
     });
     if(ME && OneSignal.User.PushSubscription.id){
       await saveOneSignalId(OneSignal.User.PushSubscription.id);
     }
+    checkNotifBar();
   }catch(e){
     OS_ERROR = e.message || String(e);
     console.log('OneSignal init failed', e);
@@ -96,7 +114,6 @@ OneSignalDeferred.push(async function(OneSignal){
 });
 async function enablePush(){
   if(!ME){ alert('Log in first, then tap TURN ON NOTIFICATIONS'); return; }
-  // Wait up to 10 seconds for OneSignal instead of failing instantly
   for(let i=0;i<20 && !OS_READY && !OS_ERROR;i++){
     await new Promise(r=>setTimeout(r,500));
   }
@@ -114,7 +131,7 @@ async function enablePush(){
     if(!id){ await new Promise(r=>setTimeout(r,2500)); id = OneSignal.User.PushSubscription.id; }
     if(id){
       let saved = await saveOneSignalId(id);
-      if(saved) alert('Notifications ON ✅\nYou will now get pop-ups even when app is closed!');
+      if(saved){ localStorage.setItem('dalicco_push','yes'); checkNotifBar(); alert('Notifications ON ✅\nYou will now get pop-ups even when app is closed!'); }
       else alert('Got notification ID but could not save it to Supabase.\nScreenshot this and send to me.\nID: '+id);
     } else {
       alert('Permission was blocked.\n\nGo to Chrome > ⋮ > Settings > Site settings > Notifications > Allow for this site, then tap again.');
@@ -204,11 +221,9 @@ function logout(){ localStorage.removeItem('dalicco_user'); ME=null; showMain();
 function toggleCat(k){
   OPEN_CAT = (OPEN_CAT === k) ? null : k;
   document.querySelectorAll('.catDetail').forEach(el=>el.classList.remove('open'));
-  document.querySelectorAll('.catbar .arrow').forEach(el=>el.innerText='▼');
   document.querySelectorAll('.catwrap').forEach(el=>el.classList.remove('open'));
   if(OPEN_CAT){
     let d=document.getElementById('detail-'+OPEN_CAT); if(d) d.classList.add('open');
-    let a=document.getElementById('arrow-'+OPEN_CAT); if(a) a.innerText='▲';
     let w=document.getElementById('wrap-'+OPEN_CAT); if(w) w.classList.add('open');
   }
 }
@@ -216,7 +231,7 @@ function showCategories(){
   let prof = ME;
   let html='<div class="card"><h1>DALICCO <span>Q&A</span></h1>';
   html+='<div class="profilebox">'+avatarHTML(prof)+'<h2 style="margin:4px 0">'+(prof.display_name||'@'+prof.username)+'</h2><p class="small" style="margin:2px 0">@'+prof.username+'</p><p style="font-size:14px;margin:8px 0">'+(prof.bio||'No bio yet - tap EDIT PROFILE to add one 👇')+'</p>'+socialsHTML(prof)+'<button class="purple" onclick="showEditProfile()">✏️ EDIT MY PROFILE</button></div>';
-  html+='<button class="green" onclick="enablePush()">🔔 TURN ON NOTIFICATIONS</button><p class="small">Tap once to get pop-ups even when app is closed</p>';
+  html+='<div id="notifBar" style="max-height:140px"><button class="green" onclick="enablePush()">🔔 TURN ON NOTIFICATIONS</button><p class="small">Tap once to get pop-ups even when app is closed</p></div>';
   html+='<div class="stepbox"><h3 style="text-align:center;margin:0 0 10px">HOW IT WORKS 👇</h3><p><b>STEP 1 - Pick a category</b><br><span class="small">Tap a bar below</span></p><p><b>STEP 2 - Copy its link</b><br><span class="small">Each category has its own link</span></p><p><b>STEP 3 - Share to Status</b><br><span class="small">Post the link on WhatsApp Status</span></p><p><b>STEP 4 - Reply with a Pic</b><br><span class="small">Tap SHARE PIC in inbox, post pic, reply as caption</span></p></div>';
   html+='<h2 style="margin-top:16px">PICK YOUR CATEGORY</h2><p class="small">Tap a bar to open it 👇</p><div class="catGrid">';
   Object.keys(CATS).forEach(k=>{
@@ -229,6 +244,7 @@ function showCategories(){
   html+='</div>';
   html+='<button class="purple" onclick="showInbox()">💬 GO TO INBOX</button><button onclick="logout()" style="background:#334155">LOG OUT</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>';
   document.getElementById('main').innerHTML=html;
+  checkNotifBar();
 }
 function showEditProfile(){
   document.getElementById('main').innerHTML=`
