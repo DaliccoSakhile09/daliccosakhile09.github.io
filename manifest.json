@@ -8,7 +8,6 @@
   "theme_color": "#2563eb",
   "description": "Send anonymous messages - Dalicco Q&A",
   "icons": [
-    { "src": "icon.jpg", "sizes": "192x192", "purpose": "any" },
-    { "src": "icon.jpg", "sizes": "512x512", "purpose": "any maskable" }
+    { "src": "icon.jpg", "sizes": "1600x1600", "purpose": "any" }
   ]
 }
