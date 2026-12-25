@@ -108,12 +108,11 @@ OneSignalDeferred.push(async function(OneSignal){
   try{
     await OneSignal.init({
       appId: ONESIGNAL_APP_ID,
-      serviceWorkerPath: "OneSignalSDKWorker.js",
-      serviceWorkerParam: { scope: "./" },
       notifyButton: { enable: false }
     });
     OS_INSTANCE = OneSignal;
     OS_READY = true;
+    console.log('OneSignal ready at ROOT');
     OneSignal.User.PushSubscription.addEventListener("change", async function(e){
       if(e.current && e.current.id) await saveOneSignalId(e.current.id);
       checkNotifBar();
