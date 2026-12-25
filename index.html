@@ -55,6 +55,28 @@ let TARGET_PROFILE=null;
 let OS_READY=false;
 let OS_INSTANCE=null;
 let OS_ERROR='';
+let deferredPrompt=null;
+window.addEventListener('beforeinstallprompt', e=>{
+  e.preventDefault();
+  deferredPrompt=e;
+});
+window.addEventListener('appinstalled', ()=>{
+  deferredPrompt=null;
+  document.querySelectorAll('.installBtn').forEach(b=>b.style.display='none');
+});
+async function installApp(){
+  if(window.matchMedia('(display-mode: standalone)').matches){
+    alert('Dalicco Q&A is already installed ✅');
+    return;
+  }
+  if(!deferredPrompt){
+    alert('To install Dalicco Q&A 📲\n\nOpen this site in Chrome\nTap ⋮ menu top right\nTap "Install app" / "Add to Home screen"');
+    return;
+  }
+  deferredPrompt.prompt();
+  await deferredPrompt.userChoice;
+  deferredPrompt=null;
+}
 const CATS={
   anonymous:{name:'ANONYMOUS MESSAGE', emoji:'💙', color:'#2563eb', prompt:'Send me an anonymous message...', placeholder:'Type your anonymous message...'},
   rather:{name:'WOULD YOU RATHER', emoji:'🤔', color:'#a855f7', prompt:'Would you rather... ask me!', placeholder:'Would you rather... ?'},
@@ -159,6 +181,7 @@ function showMain(){
     <p style="text-align:center">Send & receive anonymous messages.<br>Make your link, share to Status, reply as a pic.</p>
     <button onclick="showSignup()">SIGN UP - GET YOUR LINK</button>
     <button class="purple" onclick="showLogin()">LOG IN</button>
+    <button class="green installBtn" onclick="installApp()">📲 INSTALL APP</button>
     <div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><p>Follow before you go 👀</p><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div>
     <p class="small">Dalicco Q&A • 100% Anonymous • Made in SA 🇿🇦</p>
   </div>`;
@@ -191,9 +214,30 @@ async function doSignup(){
   if(u.includes(' ')) return alert('No spaces in username');
   try{
     let r=await fetch(SUPABASE_URL+"/rest/v1/users",{method:"POST",headers:H,body:JSON.stringify({username:u,password:p})});
-    if(!r.ok){ let txt=await r.text(); return alert('Signup failed: '+(txt||'That username is taken, try another')); }
-    ME={username:u,password:p}; localStorage.setItem('dalicco_user',JSON.stringify(ME)); showCategories();
-  }catch(e){ alert('Signup failed - check internet / Supabase URL. Error: '+e.message); }
+    if(r.ok){
+      ME={username:u,password:p};
+      localStorage.setItem('dalicco_user',JSON.stringify(ME));
+      showCategories();
+      return;
+    }
+    let txt=await r.text();
+    if(txt.includes('23505') || txt.includes('duplicate') || txt.includes('users_username_key')){
+      let lr=await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+encodeURIComponent(u)+"&password=eq."+encodeURIComponent(p),{headers:H});
+      let j=await lr.json();
+      if(j.length){
+        ME=j[0];
+        localStorage.setItem('dalicco_user',JSON.stringify(ME));
+        alert('Welcome back 💙\nThat account already existed, we logged you in.');
+        showCategories();
+        if(OS_READY && OS_INSTANCE && OS_INSTANCE.User.PushSubscription.id){
+          saveOneSignalId(OS_INSTANCE.User.PushSubscription.id);
+        }
+        return;
+      }
+      return alert('Wrong username or password');
+    }
+    return alert('Signup failed, try again');
+  }catch(e){ alert('Signup failed - check internet. Error: '+e.message); }
 }
 async function doLogin(){
   let u=document.getElementById('li_u').value.trim().toLowerCase();
@@ -201,14 +245,14 @@ async function doLogin(){
   if(!u||!p) return alert('Fill username + password');
   try{
     let r=await fetch(SUPABASE_URL+"/rest/v1/users?username=eq."+encodeURIComponent(u)+"&password=eq."+encodeURIComponent(p),{headers:H});
-    if(!r.ok){ let txt=await r.text(); return alert('Login failed: '+txt); }
+    if(!r.ok){ return alert('Wrong username or password'); }
     let j=await r.json();
     if(!j.length){ let el=document.getElementById('loginError'); if(el) el.innerText='Wrong username or password'; return alert('Wrong username or password'); }
     ME=j[0]; localStorage.setItem('dalicco_user',JSON.stringify(ME)); showCategories();
     if(OS_READY && OS_INSTANCE && OS_INSTANCE.User.PushSubscription.id){
       saveOneSignalId(OS_INSTANCE.User.PushSubscription.id);
     }
-  }catch(e){ alert('Login failed - check internet / Supabase URL. Error: '+e.message); }
+  }catch(e){ alert('Login failed - check internet. Error: '+e.message); }
 }
 function logout(){ localStorage.removeItem('dalicco_user'); ME=null; showMain(); }
 function toggleCat(k){ showCategoryPage(k); }
@@ -238,6 +282,7 @@ function showCategories(){
   let html='<div class="card"><h1>DALICCO <span>Q&A</span></h1>';
   html+='<div class="profilebox">'+avatarHTML(prof)+'<h2 style="margin:4px 0">'+(prof.display_name||'@'+prof.username)+'</h2><p class="small" style="margin:2px 0">@'+prof.username+'</p><p style="font-size:14px;margin:8px 0">'+(prof.bio||'No bio yet - tap EDIT PROFILE to add one 👇')+'</p>'+socialsHTML(prof)+'<button class="purple" onclick="showEditProfile()">✏️ EDIT MY PROFILE</button></div>';
   html+='<div id="notifBar" style="max-height:140px"><button class="green" onclick="enablePush()">🔔 TURN ON NOTIFICATIONS</button><p class="small">Tap once to get pop-ups even when app is closed</p></div>';
+  html+='<button class="green installBtn" onclick="installApp()">📲 INSTALL APP</button>';
   html+='<div class="stepbox"><h3 style="text-align:center;margin:0 0 10px">HOW IT WORKS 👇</h3><p><b>STEP 1 - Pick a category</b><br><span class="small">Tap a category, it opens its own page</span></p><p><b>STEP 2 - Copy its link</b><br><span class="small">Each category has its own link</span></p><p><b>STEP 3 - Share to Status</b><br><span class="small">Post the link on WhatsApp Status</span></p><p><b>STEP 4 - Reply with a Pic</b><br><span class="small">Tap SHARE PIC in inbox, post pic, reply as caption</span></p></div>';
   html+='<h2 style="margin-top:16px">PICK YOUR CATEGORY</h2><p class="small">Tap a category to open its page 👇</p><div class="catGrid">';
   Object.keys(CATS).forEach(k=>{
@@ -467,7 +512,7 @@ async function sendMsg(){
     if(!r.ok){ r=await fetch(SUPABASE_URL+"/rest/v1/messages",{method:"POST",headers:H,body:JSON.stringify({to_username:target,text:t})}); }
     if(r.ok){
       fetch(SUPABASE_URL+"/functions/v1/notify",{method:"POST",headers:H,body:JSON.stringify({to_username:target,category:cat})}).catch(function(){});
-      document.getElementById('main').innerHTML='<div class="card"><h2 style="text-align:center">✅ Sent! 💙</h2><p style="text-align:center">Your '+C.name+' was sent to @'+target+'</p><button onclick="window.location.href=location.origin+location.pathname">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>';
+      document.getElementById('main').innerHTML='<div class="card"><h2 style="text-align:center">✅ Sent! 💙</h2><p style="text-align:center">Your '+C.name+' was sent to @'+target+'</p><button onclick="window.location.href=location.origin+location.pathname">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><button class="green installBtn" onclick="installApp()">📲 INSTALL APP</button><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div></div>';
     }
     else alert('Failed to send, try again: '+await r.text());
   }catch(e){ alert('Failed to send: '+e.message); }
@@ -477,7 +522,7 @@ async function renderSendPage(){
   let p = await getProfile(target); TARGET_PROFILE=p;
   let profileHTML = '';
   if(p){ profileHTML = '<div class="profilebox">'+avatarHTML(p)+'<h2 style="margin:4px 0">'+(p.display_name||'@'+p.username)+'</h2><p class="small" style="margin:2px 0">@'+p.username+'</p><p style="font-size:14px;margin:8px 0">'+(p.bio||'')+'</p>'+socialsHTML(p)+'</div>'; }
-  document.getElementById('main').innerHTML='<div class="card">'+profileHTML+'<div style="text-align:center;font-size:44px">'+C.emoji+'</div><h2 style="text-align:center">'+C.name+'</h2><p style="text-align:center">'+C.prompt+'<br>to @'+target+'</p><div class="hyper">⚡🔵⚡</div><textarea id="m" rows="4" placeholder="'+C.placeholder+'"></textarea><button style="background:'+C.color+'" onclick="sendMsg()">⚡ SEND ⚡</button><button class="purple" onclick="window.location.href=location.origin+location.pathname" style="margin-top:12px">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><p class="small">Tap above to go to Main Menu, SIGN UP, get your own link like this one</p><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><p>Follow before you go 👀</p><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div><p class="small">Dalicco Q&A • 100% Anonymous</p></div>';
+  document.getElementById('main').innerHTML='<div class="card">'+profileHTML+'<div style="text-align:center;font-size:44px">'+C.emoji+'</div><h2 style="text-align:center">'+C.name+'</h2><p style="text-align:center">'+C.prompt+'<br>to @'+target+'</p><div class="hyper">⚡🔵⚡</div><textarea id="m" rows="4" placeholder="'+C.placeholder+'"></textarea><button style="background:'+C.color+'" onclick="sendMsg()">⚡ SEND ⚡</button><button class="purple" onclick="window.location.href=location.origin+location.pathname" style="margin-top:12px">🔗 GET YOUR OWN LINK - SIGN UP FREE</button><button class="green installBtn" onclick="installApp()">📲 INSTALL APP</button><p class="small">Tap above to go to Main Menu, SIGN UP, get your own link like this one</p><div class="channel"><h3>𝐈𝐧𝐤 & 𝐓𝐡𝐨𝐮𝐠𝐡𝐭𝐬 💜</h3><p>Follow before you go 👀</p><a href="https://whatsapp.com/channel/0029VbDoScZ23n3k4WE6mz2D" target="_blank">💜 FOLLOW CHANNEL 💜</a></div><p class="small">Dalicco Q&A • 100% Anonymous</p></div>';
 }
 if(target){
   renderSendPage();
@@ -486,4 +531,4 @@ if(target){
 }
 </script>
 </body>
-</html> 
+</html>
